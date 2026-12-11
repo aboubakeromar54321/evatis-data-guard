@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Anti-DataDrain</string>
+    <string name="vpn_service_session_name">EVATIS Data Guard Kill Switch</string>
+    <string name="vpn_notification_channel_name">EVATIS Data Guard Service</string>
+    <string name="vpn_notification_channel_desc">Notification channel for EVATIS Data Guard VPN Kill Switch</string>
+    <string name="kill_switch_active_title">EVATIS Data Guard Active</string>
+    <string name="kill_switch_active_desc">Cellular data packet dropping is active to prevent out-of-bundle balance drain.</string>
+    <string name="notification_listener_service_name">Carrier Notification Listener</string>
+    <string name="vpn_service_name">Data Kill Switch Service</string>
+</resources>
