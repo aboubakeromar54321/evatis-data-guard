@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.anti_datadrain.R
+import com.example.anti_datadrain.data.DataUsagePreferences
 
 class DataKillSwitchService : VpnService() {
 
@@ -43,6 +44,7 @@ class DataKillSwitchService : VpnService() {
 
             vpnInterface = builder.establish()
             isActive = true
+            DataUsagePreferences(this).isKillSwitchPersistedActive = true
             Log.i(TAG, "EVATIS Data Guard VPN Kill-Switch activated successfully.")
             broadcastStatus(active = true)
         } catch (e: Exception) {
@@ -56,6 +58,7 @@ class DataKillSwitchService : VpnService() {
             vpnInterface?.close()
             vpnInterface = null
             isActive = false
+            DataUsagePreferences(this).isKillSwitchPersistedActive = false
             Log.i(TAG, "EVATIS Data Guard VPN Kill-Switch deactivated.")
             broadcastStatus(active = false)
         } catch (e: Exception) {

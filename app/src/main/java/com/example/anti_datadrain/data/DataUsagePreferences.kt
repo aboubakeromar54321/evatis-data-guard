@@ -23,6 +23,10 @@ class DataUsagePreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_KILL_SWITCH, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_KILL_SWITCH, value).apply()
 
+    var isKillSwitchPersistedActive: Boolean
+        get() = prefs.getBoolean(KEY_KILL_SWITCH_PERSISTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_KILL_SWITCH_PERSISTED, value).apply()
+
     fun resetCycleStartTime() {
         cycleStartTimeMs = System.currentTimeMillis()
     }
@@ -33,6 +37,7 @@ class DataUsagePreferences(context: Context) {
         private const val KEY_WARNING_THRESHOLD_PERCENT = "warning_threshold_percent"
         private const val KEY_CYCLE_START_TIME_MS = "cycle_start_time_ms"
         private const val KEY_AUTO_KILL_SWITCH = "auto_kill_switch"
+        private const val KEY_KILL_SWITCH_PERSISTED = "kill_switch_persisted"
 
         const val DEFAULT_PACKAGE_SIZE_MB = 1000.0f // Default 1GB
         const val DEFAULT_WARNING_THRESHOLD_PERCENT = 90 // Default 90% threshold
