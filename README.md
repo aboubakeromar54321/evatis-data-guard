@@ -7,14 +7,10 @@ Android utility app (Kotlin, Jetpack Compose, Android API 24+) built to protect 
 - Device byte counters can differ from carrier packet-rounding rules.
 - Built-in OS limits do not react to incoming carrier depletion alerts.
 
-## Architecture & Current Status
-- Core MVP (Completed):
-  - AndroidManifest.xml with network, foreground service, and service permission declarations.
-  - CarrierNotificationService (NotificationListenerService) to detect carrier depletion warnings.
-  - DataKillSwitchService (VpnService) acting as a non-root local circuit breaker to drop outbound packets when triggered.
-  - Data Metering Engine (NetworkStatsManager / TrafficStats), permission setup flow, and live dashboard tracking.
-- Next Hardening Milestones (In Progress):
-  1. Reboot recovery (BOOT_COMPLETED) and persisted kill-switch/baseline state.
-  2. OEM battery optimization check and exemption flow.
-  3. Carrier SMS parser hardening (separating warnings vs. hard cut-offs, filtering non-carrier notifications).
-  4. Manual override ("Topped Up" baseline reset and temporary 5-minute bypass).
+## Key Features Implemented
+- Data Metering Engine: Tracks mobile byte consumption via NetworkStatsManager with baseline byte offsets (baselineMobileBytes) for clean per-bundle tracking.
+- Carrier SMS Parser & Unit Tests: Uses NotificationListenerService with default SMS package/sender filtering, activation message exclusion, two-tier warning vs. cut-off classification (CarrierNotificationParserTest), and alerts.
+- Local VPN Circuit Breaker: Uses a non-root VpnService (DataKillSwitchService) routing traffic to a dummy loopback interface to block outbound packets when triggered.
+- **Reboot Recovery (BOOT_COMPLETED):** Restores persisted kill-switch state and reschedules background metering after device reboots or app updates (MY_PACKAGE_REPLACED).
+- OEM Battery Optimization Guidance: Detects battery optimization status on resume (ON_RESUME) and guides users to grant unrestricted background execution with OEM fallback support.
+- Manual Overrides: Provides "Topped Up / Start New Bundle" baseline reset and a temporary 5-minute emergency bypass with countdown state.
