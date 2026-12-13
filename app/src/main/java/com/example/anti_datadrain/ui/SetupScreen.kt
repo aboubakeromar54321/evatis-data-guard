@@ -22,17 +22,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -46,20 +46,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.anti_datadrain.service.CarrierNotificationService
 import com.example.anti_datadrain.service.DataKillSwitchService
+import com.example.anti_datadrain.viewmodel.DataUsageViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SetupScreen() {
+fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() }) {
     val context = LocalContext.current
     val isInspection = androidx.compose.ui.platform.LocalInspectionMode.current
 
@@ -69,8 +68,11 @@ fun SetupScreen() {
     var isKillSwitchActive by remember { mutableStateOf(if (isInspection) false else DataKillSwitchService.isActive) }
     var lastDetectedAlert by remember { mutableStateOf<String?>(null) }
 
-    // Re-check permissions when returning to app
+    // Initialize View Model & Metering periodic work
     LaunchedEffect(Unit) {
+        if (!isInspection) {
+            viewModel.initialize(context)
+        }
         isVpnGranted = checkVpnPermission(context)
         isNotificationListenerGranted = checkNotificationListenerPermission(context)
         isPostNotificationsGranted = checkNotificationPermission(context)
@@ -129,12 +131,14 @@ fun SetupScreen() {
         isPostNotificationsGranted = checkNotificationPermission(context)
     }
 
+    val summary = viewModel.usageSummary
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Text(
-                        text = "EVATIS Data Guard Setup",
+                        text = "EVATIS Data Guard Dashboard",
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -153,69 +157,105 @@ fun SetupScreen() {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Header Description
+            // Section 1: Live Data Metering Dashboard
             Text(
-                text = "Configure permissions and test the automated Local VPN Kill-Switch system to protect your cellular balance from out-of-bundle charges.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            // Section 1: System Permissions Status
-            Text(
-                text = "Required Setup Permissions",
+                text = "Cellular Package Metering",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
 
-            // VPN Service Permission Card
-            PermissionCard(
-                title = "Local VPN Circuit Breaker",
-                description = "Required to intercept and drop cellular data traffic when package limit is reached.",
-                isGranted = isVpnGranted,
-                onGrantClick = {
-                    val intent = VpnService.prepare(context)
-                    if (intent != null) {
-                        vpnLauncher.launch(intent)
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (summary.isThresholdBreached) {
+                        MaterialTheme.colorScheme.errorContainer
                     } else {
-                        isVpnGranted = true
-                    }
-                },
-            )
-
-            // Notification Listener Permission Card
-            PermissionCard(
-                title = "Notification Listener",
-                description = "Required to read incoming carrier SMS warning notifications (e.g. 75% or 100% depleted).",
-                isGranted = isNotificationListenerGranted,
-                onGrantClick = {
-                    notificationSettingsLauncher.launch(
-                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
-                    )
-                },
-            )
-
-            // SMS & Post Notification Permissions
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                PermissionCard(
-                    title = "System Notifications & SMS",
-                    description = "Required for system alerts and reading carrier warnings directly.",
-                    isGranted = isPostNotificationsGranted,
-                    onGrantClick = {
-                        notificationPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.POST_NOTIFICATIONS,
-                                Manifest.permission.RECEIVE_SMS,
-                            ),
-                        )
+                        MaterialTheme.colorScheme.surfaceVariant
                     },
-                )
-            }
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Bundle Usage",
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.1f MB / %.0f MB", summary.usedMb, summary.packageSizeMb),
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { (summary.usedPercentage / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp),
+                        color = if (summary.isThresholdBreached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = String.format(java.util.Locale.US, "%.0f%% used (Alert at %d%%)", summary.usedPercentage, summary.warningThresholdPercent),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        OutlinedButton(
+                            onClick = { viewModel.refreshUsage(context) },
+                        ) {
+                            Text("Refresh", fontSize = 11.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    // Package Size Slider Configuration
+                    Text(
+                        text = "Package Size: ${summary.packageSizeMb.toInt()} MB",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Slider(
+                        value = summary.packageSizeMb,
+                        onValueChange = { viewModel.updatePackageSize(it, context) },
+                        valueRange = 100f..5000f,
+                        steps = 48,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(onClick = { viewModel.resetCycle(context) }) {
+                            Text("Reset Billing Cycle", fontSize = 11.sp)
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.toggleAutoKillSwitch(!viewModel.autoKillSwitchEnabled, context)
+                            },
+                        ) {
+                            Text(
+                                text = if (viewModel.autoKillSwitchEnabled) "Auto-Kill: ON" else "Auto-Kill: OFF",
+                                fontSize = 11.sp,
+                            )
+                        }
+                    }
+                }
+            }
 
             // Section 2: Kill-Switch Live Status & Control
             Text(
-                text = "Kill-Switch Live Control",
+                text = "Kill-Switch Circuit Breaker",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -240,7 +280,7 @@ fun SetupScreen() {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (isKillSwitchActive) "KILL-SWITCH ACTIVE" else "KILL-SWITCH INACTIVE",
+                                text = if (isKillSwitchActive) "KILL-SWITCH ACTIVE (BLOCKED)" else "KILL-SWITCH INACTIVE",
                                 fontWeight = FontWeight.Bold,
                                 color = if (isKillSwitchActive) {
                                     MaterialTheme.colorScheme.onErrorContainer
@@ -250,9 +290,9 @@ fun SetupScreen() {
                             )
                             Text(
                                 text = if (isKillSwitchActive) {
-                                    "Cellular data traffic is currently blocked."
+                                    "Out-of-bundle protection is actively dropping packets."
                                 } else {
-                                    "Mobile data is unblocked."
+                                    "Cellular data traffic is allowed."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -278,9 +318,57 @@ fun SetupScreen() {
                 }
             }
 
-            // Section 3: Simulation & Testing
+            // Section 3: Required Setup Permissions
             Text(
-                text = "Carrier SMS Simulation Test",
+                text = "Required Setup Permissions",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+
+            PermissionCard(
+                title = "Local VPN Circuit Breaker",
+                description = "Required to drop cellular packets upon depletion.",
+                isGranted = isVpnGranted,
+                onGrantClick = {
+                    val intent = VpnService.prepare(context)
+                    if (intent != null) {
+                        vpnLauncher.launch(intent)
+                    } else {
+                        isVpnGranted = true
+                    }
+                },
+            )
+
+            PermissionCard(
+                title = "Notification Listener",
+                description = "Required to read incoming carrier SMS warning notifications.",
+                isGranted = isNotificationListenerGranted,
+                onGrantClick = {
+                    notificationSettingsLauncher.launch(
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
+                    )
+                },
+            )
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                PermissionCard(
+                    title = "System Notifications & SMS",
+                    description = "Required for system alerts and reading carrier warnings.",
+                    isGranted = isPostNotificationsGranted,
+                    onGrantClick = {
+                        notificationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.POST_NOTIFICATIONS,
+                                Manifest.permission.RECEIVE_SMS,
+                            ),
+                        )
+                    },
+                )
+            }
+
+            // Section 4: Simulation & Testing
+            Text(
+                text = "Simulation & Testing",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -295,11 +383,6 @@ fun SetupScreen() {
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "Simulate an incoming carrier warning notification to test automatic kill-switch triggering:",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-
                     Button(
                         onClick = {
                             simulateCarrierNotification(context)
@@ -383,7 +466,6 @@ fun PermissionCard(
             } else {
                 OutlinedButton(
                     onClick = onGrantClick,
-                    enabled = true,
                 ) {
                     Text("Re-check", fontSize = 12.sp)
                 }
@@ -439,4 +521,3 @@ fun SetupScreenPreview() {
         SetupScreen()
     }
 }
-
