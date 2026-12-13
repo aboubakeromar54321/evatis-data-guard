@@ -83,6 +83,7 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                 isPostNotificationsGranted = checkNotificationPermission(context)
                 isIgnoringBattery = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
                 isKillSwitchActive = DataKillSwitchService.isActive
+                viewModel.refreshUsage(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -373,7 +374,58 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                 }
             }
 
-            // Section 3: Required Setup Permissions
+            // Section 3: Manual Overrides & Emergency Bypass
+            Text(
+                text = "Manual Overrides & Emergency Bypass",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (summary.isBypassActive) {
+                        Text(
+                            text = "⏱️ Temporary 5-Minute Bypass Active",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Data protection is temporarily paused. It will automatically re-engage when the timer expires.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    } else {
+                        Button(
+                            onClick = { viewModel.startTemporaryBypass(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary,
+                            ),
+                        ) {
+                            Text("Allow 5 Minutes (Emergency Bypass)")
+                        }
+                    }
+
+                    Button(
+                        onClick = { viewModel.resetBundleBaseline(null, context) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                        ),
+                    ) {
+                        Text("Topped Up / Start New Bundle (Reset Baseline)")
+                    }
+                }
+            }
+
+            // Section 4: Required Setup Permissions
             Text(
                 text = "Required Setup Permissions",
                 style = MaterialTheme.typography.titleMedium,
@@ -421,7 +473,7 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                 )
             }
 
-            // Section 4: Simulation & Testing
+            // Section 5: Simulation & Testing
             Text(
                 text = "Simulation & Testing",
                 style = MaterialTheme.typography.titleMedium,

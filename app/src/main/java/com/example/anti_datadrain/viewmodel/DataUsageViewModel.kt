@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.anti_datadrain.data.DataMeteringEngine
 import com.example.anti_datadrain.data.DataUsagePreferences
 import com.example.anti_datadrain.data.DataUsageSummary
+import com.example.anti_datadrain.service.DataKillSwitchService
 import com.example.anti_datadrain.worker.DataMeteringWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -23,6 +24,7 @@ class DataUsageViewModel : ViewModel() {
             usedPercentage = 0f,
             isThresholdBreached = false,
             warningThresholdPercent = 90,
+            isBypassActive = false,
         ),
     )
         private set
@@ -61,6 +63,20 @@ class DataUsageViewModel : ViewModel() {
     fun resetCycle(context: Context) {
         val prefs = DataUsagePreferences(context)
         prefs.resetCycleStartTime()
+        refreshUsage(context)
+    }
+
+    fun resetBundleBaseline(newLimitMb: Float? = null, context: Context) {
+        val prefs = DataUsagePreferences(context)
+        prefs.resetBundleBaseline(context, newLimitMb)
+        DataKillSwitchService.stopKillSwitch(context)
+        refreshUsage(context)
+    }
+
+    fun startTemporaryBypass(context: Context, durationMillis: Long = 5 * 60 * 1000L) {
+        val prefs = DataUsagePreferences(context)
+        prefs.startTemporaryBypass(durationMillis)
+        DataKillSwitchService.stopKillSwitch(context)
         refreshUsage(context)
     }
 

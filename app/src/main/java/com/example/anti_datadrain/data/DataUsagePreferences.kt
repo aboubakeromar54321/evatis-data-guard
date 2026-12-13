@@ -27,8 +27,35 @@ class DataUsagePreferences(context: Context) {
         get() = prefs.getBoolean(KEY_KILL_SWITCH_PERSISTED, false)
         set(value) = prefs.edit().putBoolean(KEY_KILL_SWITCH_PERSISTED, value).apply()
 
+    var baselineMobileBytes: Long
+        get() = prefs.getLong(KEY_BASELINE_MOBILE_BYTES, 0L)
+        set(value) = prefs.edit().putLong(KEY_BASELINE_MOBILE_BYTES, value).apply()
+
+    var bypassUntilTimestamp: Long
+        get() = prefs.getLong(KEY_BYPASS_UNTIL_TIMESTAMP, 0L)
+        set(value) = prefs.edit().putLong(KEY_BYPASS_UNTIL_TIMESTAMP, value).apply()
+
+    val isBypassActive: Boolean
+        get() = System.currentTimeMillis() < bypassUntilTimestamp
+
     fun resetCycleStartTime() {
         cycleStartTimeMs = System.currentTimeMillis()
+    }
+
+    fun resetBundleBaseline(context: Context, newLimitMb: Float? = null) {
+        val currentRawBytes = DataMeteringEngine.queryRawMobileBytes(context)
+        baselineMobileBytes = currentRawBytes
+        cycleStartTimeMs = System.currentTimeMillis()
+        isKillSwitchPersistedActive = false
+        bypassUntilTimestamp = 0L
+        if (newLimitMb != null) {
+            packageSizeMb = newLimitMb
+        }
+    }
+
+    fun startTemporaryBypass(durationMillis: Long = 5 * 60 * 1000L) {
+        bypassUntilTimestamp = System.currentTimeMillis() + durationMillis
+        isKillSwitchPersistedActive = false
     }
 
     companion object {
@@ -38,6 +65,8 @@ class DataUsagePreferences(context: Context) {
         private const val KEY_CYCLE_START_TIME_MS = "cycle_start_time_ms"
         private const val KEY_AUTO_KILL_SWITCH = "auto_kill_switch"
         private const val KEY_KILL_SWITCH_PERSISTED = "kill_switch_persisted"
+        private const val KEY_BASELINE_MOBILE_BYTES = "baseline_mobile_bytes"
+        private const val KEY_BYPASS_UNTIL_TIMESTAMP = "bypass_until_timestamp"
 
         const val DEFAULT_PACKAGE_SIZE_MB = 1000.0f // Default 1GB
         const val DEFAULT_WARNING_THRESHOLD_PERCENT = 90 // Default 90% threshold
