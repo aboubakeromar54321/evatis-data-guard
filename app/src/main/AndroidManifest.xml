@@ -15,6 +15,7 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -69,7 +70,7 @@
             android:foregroundServiceType="specialUse"
             android:exported="false">
             <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:name="android.app.PROPERTY_SPECIAL_USS_FGS_SUBTYPE"
                 android:value="Local VPN Circuit Breaker to prevent out-of-bundle cellular data drain." />
             <intent-filter>
                 <action android:name="android.net.VpnService" />

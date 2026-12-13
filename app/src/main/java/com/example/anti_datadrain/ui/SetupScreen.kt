@@ -52,8 +52,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.anti_datadrain.service.CarrierNotificationService
 import com.example.anti_datadrain.service.DataKillSwitchService
+import com.example.anti_datadrain.util.BatteryOptimizationHelper
 import com.example.anti_datadrain.viewmodel.DataUsageViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -61,22 +65,37 @@ import com.example.anti_datadrain.viewmodel.DataUsageViewModel
 fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() }) {
     val context = LocalContext.current
     val isInspection = androidx.compose.ui.platform.LocalInspectionMode.current
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     var isVpnGranted by remember { mutableStateOf(if (isInspection) true else checkVpnPermission(context)) }
     var isNotificationListenerGranted by remember { mutableStateOf(if (isInspection) true else checkNotificationListenerPermission(context)) }
     var isPostNotificationsGranted by remember { mutableStateOf(if (isInspection) true else checkNotificationPermission(context)) }
+    var isIgnoringBattery by remember { mutableStateOf(if (isInspection) true else BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
     var isKillSwitchActive by remember { mutableStateOf(if (isInspection) false else DataKillSwitchService.isActive) }
     var lastDetectedAlert by remember { mutableStateOf<String?>(null) }
+
+    // Re-check permissions and battery optimizations on resume
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isVpnGranted = checkVpnPermission(context)
+                isNotificationListenerGranted = checkNotificationListenerPermission(context)
+                isPostNotificationsGranted = checkNotificationPermission(context)
+                isIgnoringBattery = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
+                isKillSwitchActive = DataKillSwitchService.isActive
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     // Initialize View Model & Metering periodic work
     LaunchedEffect(Unit) {
         if (!isInspection) {
             viewModel.initialize(context)
         }
-        isVpnGranted = checkVpnPermission(context)
-        isNotificationListenerGranted = checkNotificationListenerPermission(context)
-        isPostNotificationsGranted = checkNotificationPermission(context)
-        isKillSwitchActive = DataKillSwitchService.isActive
     }
 
     // Register receiver for kill switch status & notification alerts
@@ -157,6 +176,42 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // Battery Optimization Warning Banner (if enabled)
+            if (!isIgnoringBattery) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "⚠️ Battery Optimization Enabled",
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Text(
+                            text = "OEM background killers may terminate EVATIS Data Guard, risking out-of-bundle charges. Grant unrestricted battery access to ensure 24/7 protection.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                        Button(
+                            onClick = {
+                                BatteryOptimizationHelper.requestBatteryOptimizationExemption(context)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Text("Grant Unrestricted Battery Access", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+
             // Section 1: Live Data Metering Dashboard
             Text(
                 text = "Cellular Package Metering",
