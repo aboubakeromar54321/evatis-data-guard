@@ -3,9 +3,10 @@ package com.example.anti_datadrain.data
 import android.content.Context
 import android.content.SharedPreferences
 
-class DataUsagePreferences(context: Context) {
+class DataUsagePreferences(appContext: Context) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext: Context = appContext.applicationContext
+    private val prefs: SharedPreferences = this.appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var packageSizeMb: Float
         get() = prefs.getFloat(KEY_PACKAGE_SIZE_MB, DEFAULT_PACKAGE_SIZE_MB)
@@ -28,7 +29,19 @@ class DataUsagePreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_KILL_SWITCH_PERSISTED, value).apply()
 
     var baselineMobileBytes: Long
-        get() = prefs.getLong(KEY_BASELINE_MOBILE_BYTES, 0L)
+        get() {
+            val saved = prefs.getLong(KEY_BASELINE_MOBILE_BYTES, -1L)
+            if (saved == -1L) {
+                val initialRaw = try {
+                    DataMeteringEngine.queryRawMobileBytes(this.appContext)
+                } catch (_: Throwable) {
+                    0L
+                }
+                prefs.edit().putLong(KEY_BASELINE_MOBILE_BYTES, initialRaw).apply()
+                return initialRaw
+            }
+            return saved
+        }
         set(value) = prefs.edit().putLong(KEY_BASELINE_MOBILE_BYTES, value).apply()
 
     var bypassUntilTimestamp: Long
@@ -42,8 +55,8 @@ class DataUsagePreferences(context: Context) {
         cycleStartTimeMs = System.currentTimeMillis()
     }
 
-    fun resetBundleBaseline(context: Context, newLimitMb: Float? = null) {
-        val currentRawBytes = DataMeteringEngine.queryRawMobileBytes(context)
+    fun resetBundleBaseline(ctx: Context, newLimitMb: Float? = null) {
+        val currentRawBytes = DataMeteringEngine.queryRawMobileBytes(ctx)
         baselineMobileBytes = currentRawBytes
         cycleStartTimeMs = System.currentTimeMillis()
         isKillSwitchPersistedActive = false
