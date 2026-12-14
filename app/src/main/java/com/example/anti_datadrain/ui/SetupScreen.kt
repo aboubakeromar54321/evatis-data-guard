@@ -55,6 +55,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.anti_datadrain.data.DataUsagePreferences
 import com.example.anti_datadrain.service.CarrierNotificationService
 import com.example.anti_datadrain.service.DataKillSwitchService
 import com.example.anti_datadrain.util.BatteryOptimizationHelper
@@ -71,7 +72,15 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
     var isNotificationListenerGranted by remember { mutableStateOf(if (isInspection) true else checkNotificationListenerPermission(context)) }
     var isPostNotificationsGranted by remember { mutableStateOf(if (isInspection) true else checkNotificationPermission(context)) }
     var isIgnoringBattery by remember { mutableStateOf(if (isInspection) true else BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)) }
-    var isKillSwitchActive by remember { mutableStateOf(if (isInspection) false else DataKillSwitchService.isActive) }
+    var isKillSwitchActive by remember {
+        mutableStateOf(
+            if (isInspection) {
+                false
+            } else {
+                DataKillSwitchService.isActive || DataUsagePreferences(context).isKillSwitchPersistedActive
+            },
+        )
+    }
     var lastDetectedAlert by remember { mutableStateOf<String?>(null) }
 
     // Re-check permissions and battery optimizations on resume
@@ -82,7 +91,7 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                 isNotificationListenerGranted = checkNotificationListenerPermission(context)
                 isPostNotificationsGranted = checkNotificationPermission(context)
                 isIgnoringBattery = BatteryOptimizationHelper.isIgnoringBatteryOptimizations(context)
-                isKillSwitchActive = DataKillSwitchService.isActive
+                isKillSwitchActive = DataKillSwitchService.isActive || DataUsagePreferences(context).isKillSwitchPersistedActive
                 viewModel.refreshUsage(context)
             }
         }
@@ -105,13 +114,19 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 when (intent?.action) {
                     DataKillSwitchService.ACTION_STATUS_CHANGED -> {
-                        isKillSwitchActive = intent.getBooleanExtra(DataKillSwitchService.EXTRA_IS_ACTIVE, false)
+                        isKillSwitchActive = intent.getBooleanExtra(DataKillSwitchService.EXTRA_IS_ACTIVE, false) ||
+                            DataUsagePreferences(context).isKillSwitchPersistedActive
                     }
                     CarrierNotificationService.ACTION_CARRIER_WARNING_DETECTED -> {
                         val keyword = intent.getStringExtra(CarrierNotificationService.EXTRA_MATCHED_KEYWORD) ?: "depletion"
                         val content = intent.getStringExtra(CarrierNotificationService.EXTRA_CONTENT) ?: ""
+                        val isHardCutOff = intent.getBooleanExtra(CarrierNotificationService.EXTRA_IS_HARD_CUTOFF, false)
                         lastDetectedAlert = "Triggered by keyword '$keyword': \"$content\""
-                        isKillSwitchActive = true
+                        // CRITICAL: Warning events / Tier 1 notifications NEVER update the kill-switch toggle state.
+                        // Only hard cut-off events drive the kill-switch state.
+                        if (isHardCutOff) {
+                            isKillSwitchActive = true
+                        }
                     }
                 }
             }
