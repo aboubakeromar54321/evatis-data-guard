@@ -492,7 +492,12 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                 ) {
                     Button(
                         onClick = {
-                            simulateCarrierNotification(context)
+                            CarrierNotificationService.handleSimulatedMessage(
+                                context,
+                                "EVATIS",
+                                "Vous avez consommé 75% de votre forfait Decouverte",
+                            )
+                            lastDetectedAlert = "Simulated 75% Warning received (VPN not triggered, notification posted)."
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
@@ -500,6 +505,23 @@ fun SetupScreen(viewModel: DataUsageViewModel = remember { DataUsageViewModel() 
                         ),
                     ) {
                         Text(text = "Simulate Carrier '75% Data Depleted' SMS")
+                    }
+
+                    Button(
+                        onClick = {
+                            CarrierNotificationService.handleSimulatedMessage(
+                                context,
+                                "EVATIS",
+                                "Votre forfait Decouverte est 100% épuisé",
+                            )
+                            lastDetectedAlert = "Simulated 100% Exhaustion received (VPN Kill-Switch triggered)."
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Text(text = "Simulate Carrier '100% Exhausted' SMS")
                     }
 
                     AnimatedVisibility(visible = lastDetectedAlert != null) {
@@ -607,18 +629,6 @@ private fun checkNotificationPermission(context: Context): Boolean {
             context,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
-}
-
-private fun simulateCarrierNotification(context: Context) {
-    val testIntent = Intent(CarrierNotificationService.ACTION_CARRIER_WARNING_DETECTED).apply {
-        setPackage(context.packageName)
-        putExtra(CarrierNotificationService.EXTRA_PACKAGE_NAME, "com.android.mms")
-        putExtra(CarrierNotificationService.EXTRA_CONTENT, "Info: You have consumed 75% of your Decouverte mobile data bundle.")
-        putExtra(CarrierNotificationService.EXTRA_MATCHED_KEYWORD, "75%")
-        putExtra(CarrierNotificationService.EXTRA_TIMESTAMP, System.currentTimeMillis())
-    }
-    context.sendBroadcast(testIntent)
-    DataKillSwitchService.startKillSwitch(context)
 }
 
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true)

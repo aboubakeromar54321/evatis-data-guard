@@ -3,6 +3,7 @@ package com.example.anti_datadrain.service
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Telephony
@@ -53,7 +54,7 @@ class CarrierNotificationService : NotificationListenerService() {
             is NotificationClassification.ThresholdWarning -> {
                 Log.i(TAG, "THRESHOLD WARNING detected from [$title / $packageName] matching '${classification.matchedKeyword}': \"$body\"")
                 broadcastWarning(packageName, body, classification.matchedKeyword, isHardCutOff = false)
-                postThresholdWarningNotification(body)
+                postThresholdWarningNotification(applicationContext, body)
             }
             is NotificationClassification.Ignored -> {
                 // Ignore personal messages, activations, or irrelevant notifications
@@ -71,32 +72,6 @@ class CarrierNotificationService : NotificationListenerService() {
             putExtra(EXTRA_TIMESTAMP, System.currentTimeMillis())
         }
         sendBroadcast(warningIntent)
-    }
-
-    private fun postThresholdWarningNotification(content: String) {
-        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val channelId = WARNING_CHANNEL_ID
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "EVATIS Carrier Warnings",
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = "High-priority alerts for carrier data consumption thresholds"
-            }
-            notificationManager.createNotificationChannel(channel)
-        }
-
-        val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("EVATIS Data Guard: Warning")
-            .setContentText(content)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-
-        notificationManager.notify(WARNING_NOTIFICATION_ID, notification)
     }
 
     override fun onListenerConnected() {
@@ -119,8 +94,57 @@ class CarrierNotificationService : NotificationListenerService() {
         const val EXTRA_IS_HARD_CUTOFF = "extra_is_hard_cutoff"
         const val EXTRA_TIMESTAMP = "extra_timestamp"
 
-        private const val WARNING_CHANNEL_ID = "evatis_carrier_warning_channel"
+        private const val WARNING_CHANNEL_ID = "carrier_warnings"
         private const val WARNING_NOTIFICATION_ID = 3003
+
+        fun handleSimulatedMessage(context: Context, sender: String, body: String) {
+            val classification = classifyCarrierMessage(
+                sender = sender,
+                body = body,
+                packageName = context.packageName,
+                defaultSmsPackage = context.packageName,
+            )
+            when (classification) {
+                is NotificationClassification.ThresholdWarning -> {
+                    Log.i(TAG, "Simulated Threshold Warning: ${classification.matchedKeyword}")
+                    postThresholdWarningNotification(context, body)
+                }
+                is NotificationClassification.HardCutOff -> {
+                    Log.w(TAG, "Simulated Hard Cut-Off: ${classification.matchedKeyword}")
+                    postThresholdWarningNotification(context, body)
+                    DataKillSwitchService.startKillSwitch(context)
+                }
+                is NotificationClassification.Ignored -> {
+                    Log.d(TAG, "Simulated message ignored.")
+                }
+            }
+        }
+
+        private fun postThresholdWarningNotification(context: Context, content: String) {
+            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = WARNING_CHANNEL_ID
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    channelId,
+                    "Carrier Warnings",
+                    NotificationManager.IMPORTANCE_HIGH,
+                ).apply {
+                    description = "High-priority alerts for carrier data consumption thresholds"
+                }
+                notificationManager.createNotificationChannel(channel)
+            }
+
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setContentTitle("EVATIS Data Guard: Warning")
+                .setContentText(content)
+                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+
+            notificationManager.notify(WARNING_NOTIFICATION_ID, notification)
+        }
 
         private val KNOWN_SMS_PACKAGES = setOf(
             "com.google.android.apps.messaging",
