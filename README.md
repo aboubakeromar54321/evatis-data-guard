@@ -3,7 +3,7 @@
 ![Platform](https://img.shields.io/badge/Platform-Android%20(API%2024%2B)-3DDC84?logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?logo=kotlin&logoColor=white)
 ![UI](https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?logo=jetpackcompose&logoColor=white)
-![Release](https://img.shields.io/badge/Release-v1.0.0-blue)
+![Release](https://img.shields.io/badge/Release-v1.0.1-blue)
 
 An Android utility built with Kotlin and Jetpack Compose to protect mobile users from out-of-bundle cellular balance drainage on short-term and dynamic data packages (such as *Decouverte* bundles).
 
@@ -29,3 +29,4 @@ An Android utility built with Kotlin and Jetpack Compose to protect mobile users
 ## Testing & Verification
 - **Unit Tests (CarrierNotificationParserTest):** JUnit test suite verifying Tier 1 warnings, Tier 2 cut-offs, activation message exclusions, and non-SMS package filtering.
 - On-Device Verification: Tested on physical Android hardware across battery exemption lifecycle, two-tier SMS simulation, 5-minute emergency bypass, baseline reset, and full device reboot recovery.
+
