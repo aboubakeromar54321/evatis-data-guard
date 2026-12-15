@@ -1,4 +1,4 @@
-# EVATIS Data Guard
+﻿# EVATIS Data Guard
 
 ![Platform](https://img.shields.io/badge/Platform-Android%20(API%2024%2B)-3DDC84?logo=android&logoColor=white)
 ![Language](https://img.shields.io/badge/Language-Kotlin-7F52FF?logo=kotlin&logoColor=white)
@@ -14,7 +14,7 @@ An Android utility built with Kotlin and Jetpack Compose to protect mobile users
 
 ## System Architecture
 - **Metering Layer (NetworkStatsManager + WorkManager):** Tracks mobile data consumption relative to a persisted baselineMobileBytes offset so new bundles start cleanly at 0 MB.
-- **Two-Tier SMS Classifier (NotificationListenerService):** Filters by default SMS package (Telephony.Sms.getDefaultSmsPackage) and carrier identifiers, excludes activation/top-up confirmations, triggers high-priority alerts on Tier 1 threshold warnings (75%–90%), and triggers cut-off only on Tier 2 exhaustion phrases (100%, épuisé, hors forfait).
+- **Two-Tier SMS Classifier (NotificationListenerService):** Filters by default SMS package (Telephony.Sms.getDefaultSmsPackage) and carrier identifiers, excludes activation/top-up confirmations, triggers high-priority alerts on Tier 1 threshold warnings (75%â€“90%), and triggers cut-off only on Tier 2 exhaustion phrases (100%, Ã©puisÃ©, hors forfait).
 - **Non-Root Circuit Breaker (VpnService):** DataKillSwitchService establishes a local dummy TUN interface to drop outbound cellular packets immediately upon depletion without requiring root access.
 - Resilience & Manual Overrides:
     - BOOT_COMPLETED & MY_PACKAGE_REPLACED receiver restores persisted protection state across reboots.
@@ -24,7 +24,7 @@ An Android utility built with Kotlin and Jetpack Compose to protect mobile users
 ## Screenshots
 | Dashboard & Metering | Overrides & Simulation |
 | :---: | :---: |
-| ![Dashboard](docs/screenshots/dashboard-active.png) | ![Overrides](docs/screenshots/manual-overrides.png) |
+| ![Dashboard](docs/screenshots/dashboard-active.jpg) | ![Overrides](docs/screenshots/dashboard-active2.jpg) |
 
 ## Testing & Verification
 - **Unit Tests (CarrierNotificationParserTest):** JUnit test suite verifying Tier 1 warnings, Tier 2 cut-offs, activation message exclusions, and non-SMS package filtering.
