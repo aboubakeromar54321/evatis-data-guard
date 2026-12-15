@@ -13,6 +13,7 @@ data class DataUsageSummary(
     val usedPercentage: Float,
     val isThresholdBreached: Boolean,
     val warningThresholdPercent: Int,
+    val isBypassActive: Boolean,
 )
 
 object DataMeteringEngine {
@@ -24,8 +25,10 @@ object DataMeteringEngine {
         val endTime = System.currentTimeMillis()
         val packageSizeMb = prefs.packageSizeMb
         val thresholdPercent = prefs.warningThresholdPercent
+        val baselineBytes = prefs.baselineMobileBytes
+        val bypassActive = prefs.isBypassActive
 
-        var bytesUsed: Long
+        var rawBytes = 0L
 
         try {
             val networkStatsManager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
@@ -36,30 +39,51 @@ object DataMeteringEngine {
                     startTime,
                     endTime,
                 )
-                bytesUsed = bucket.rxBytes + bucket.txBytes
+                rawBytes = bucket.rxBytes + bucket.txBytes
             } else {
-                bytesUsed = getTrafficStatsFallback()
+                rawBytes = getTrafficStatsFallback()
             }
         } catch (e: SecurityException) {
             Log.w(TAG, "PACKAGE_USAGE_STATS permission not granted. Falling back to TrafficStats.", e)
-            bytesUsed = getTrafficStatsFallback()
+            rawBytes = getTrafficStatsFallback()
         } catch (e: Exception) {
             Log.e(TAG, "Error querying NetworkStatsManager", e)
-            bytesUsed = getTrafficStatsFallback()
+            rawBytes = getTrafficStatsFallback()
         }
 
-        val usedMb = bytesUsed / (1024f * 1024f)
+        val netBytesUsed = (rawBytes - baselineBytes).coerceAtLeast(0L)
+        val usedMb = netBytesUsed / (1024f * 1024f)
         val usedPercentage = if (packageSizeMb > 0) (usedMb / packageSizeMb) * 100f else 0f
-        val isThresholdBreached = usedPercentage >= thresholdPercent
+        val isThresholdBreached = !bypassActive && (usedPercentage >= thresholdPercent)
 
         return DataUsageSummary(
-            usedBytes = bytesUsed,
+            usedBytes = netBytesUsed,
             usedMb = usedMb,
             packageSizeMb = packageSizeMb,
             usedPercentage = usedPercentage.coerceIn(0f, 100f),
             isThresholdBreached = isThresholdBreached,
             warningThresholdPercent = thresholdPercent,
+            isBypassActive = bypassActive,
         )
+    }
+
+    fun queryRawMobileBytes(context: Context): Long {
+        val startTime = 0L
+        val endTime = System.currentTimeMillis()
+        try {
+            val networkStatsManager = context.getSystemService(Context.NETWORK_STATS_SERVICE) as? NetworkStatsManager
+            if (networkStatsManager != null) {
+                val bucket = networkStatsManager.querySummaryForDevice(
+                    ConnectivityManager.TYPE_MOBILE,
+                    null,
+                    startTime,
+                    endTime,
+                )
+                return bucket.rxBytes + bucket.txBytes
+            }
+        } catch (_: Throwable) {
+        }
+        return getTrafficStatsFallback()
     }
 
     private fun getTrafficStatsFallback(): Long {

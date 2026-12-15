@@ -3,9 +3,10 @@ package com.example.anti_datadrain.data
 import android.content.Context
 import android.content.SharedPreferences
 
-class DataUsagePreferences(context: Context) {
+class DataUsagePreferences(appContext: Context) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext: Context = appContext.applicationContext
+    private val prefs: SharedPreferences = this.appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     var packageSizeMb: Float
         get() = prefs.getFloat(KEY_PACKAGE_SIZE_MB, DEFAULT_PACKAGE_SIZE_MB)
@@ -23,8 +24,51 @@ class DataUsagePreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_KILL_SWITCH, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_KILL_SWITCH, value).apply()
 
+    var isKillSwitchPersistedActive: Boolean
+        get() = prefs.getBoolean(KEY_KILL_SWITCH_PERSISTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_KILL_SWITCH_PERSISTED, value).apply()
+
+    var baselineMobileBytes: Long
+        get() {
+            val saved = prefs.getLong(KEY_BASELINE_MOBILE_BYTES, -1L)
+            if (saved == -1L) {
+                val initialRaw = try {
+                    DataMeteringEngine.queryRawMobileBytes(this.appContext)
+                } catch (_: Throwable) {
+                    0L
+                }
+                prefs.edit().putLong(KEY_BASELINE_MOBILE_BYTES, initialRaw).apply()
+                return initialRaw
+            }
+            return saved
+        }
+        set(value) = prefs.edit().putLong(KEY_BASELINE_MOBILE_BYTES, value).apply()
+
+    var bypassUntilTimestamp: Long
+        get() = prefs.getLong(KEY_BYPASS_UNTIL_TIMESTAMP, 0L)
+        set(value) = prefs.edit().putLong(KEY_BYPASS_UNTIL_TIMESTAMP, value).apply()
+
+    val isBypassActive: Boolean
+        get() = System.currentTimeMillis() < bypassUntilTimestamp
+
     fun resetCycleStartTime() {
         cycleStartTimeMs = System.currentTimeMillis()
+    }
+
+    fun resetBundleBaseline(ctx: Context, newLimitMb: Float? = null) {
+        val currentRawBytes = DataMeteringEngine.queryRawMobileBytes(ctx)
+        baselineMobileBytes = currentRawBytes
+        cycleStartTimeMs = System.currentTimeMillis()
+        isKillSwitchPersistedActive = false
+        bypassUntilTimestamp = 0L
+        if (newLimitMb != null) {
+            packageSizeMb = newLimitMb
+        }
+    }
+
+    fun startTemporaryBypass(durationMillis: Long = 5 * 60 * 1000L) {
+        bypassUntilTimestamp = System.currentTimeMillis() + durationMillis
+        isKillSwitchPersistedActive = false
     }
 
     companion object {
@@ -33,6 +77,9 @@ class DataUsagePreferences(context: Context) {
         private const val KEY_WARNING_THRESHOLD_PERCENT = "warning_threshold_percent"
         private const val KEY_CYCLE_START_TIME_MS = "cycle_start_time_ms"
         private const val KEY_AUTO_KILL_SWITCH = "auto_kill_switch"
+        private const val KEY_KILL_SWITCH_PERSISTED = "kill_switch_persisted"
+        private const val KEY_BASELINE_MOBILE_BYTES = "baseline_mobile_bytes"
+        private const val KEY_BYPASS_UNTIL_TIMESTAMP = "bypass_until_timestamp"
 
         const val DEFAULT_PACKAGE_SIZE_MB = 1000.0f // Default 1GB
         const val DEFAULT_WARNING_THRESHOLD_PERCENT = 90 // Default 90% threshold
