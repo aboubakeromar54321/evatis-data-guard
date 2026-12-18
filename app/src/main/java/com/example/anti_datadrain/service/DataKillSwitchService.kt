@@ -12,12 +12,22 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.anti_datadrain.R
 import com.example.anti_datadrain.data.DataUsagePreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.FileInputStream
 
 class DataKillSwitchService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
+    private var packetDropJob: Job? = null
+    private val serviceScope = CoroutineScope(Dispatchers.IO)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundNotification()
+
         val action = intent?.action ?: ACTION_START_KILL_SWITCH
         when (action) {
             ACTION_START_KILL_SWITCH -> enableKillSwitch()
@@ -27,25 +37,60 @@ class DataKillSwitchService : VpnService() {
     }
 
     private fun enableKillSwitch() {
+        if (prepare(this) != null) {
+            Log.w(TAG, "VPN permission not granted (prepare returned non-null). Disabling kill switch.")
+            val prefs = DataUsagePreferences(this)
+            prefs.isVpnPermissionRevoked = true
+            prefs.isKillSwitchPersistedActive = false
+            disableKillSwitch()
+            return
+        }
+
+        val prefs = DataUsagePreferences(this)
+        prefs.isVpnPermissionRevoked = false
+
         if (vpnInterface != null) {
             Log.d(TAG, "Kill switch VPN is already active.")
             return
         }
 
         try {
-            startForegroundNotification()
-
             val builder = Builder()
                 .setSession(getString(R.string.vpn_service_session_name))
                 .addAddress("10.0.0.2", 32)
+                .addAddress("fd00::2", 128)
                 .addRoute("0.0.0.0", 0)
                 .addRoute("::", 0)
                 .setMtu(1500)
+                .setBlocking(true)
 
-            vpnInterface = builder.establish()
+            val pfd = builder.establish()
+            if (pfd == null) {
+                Log.e(TAG, "Builder.establish() returned null. Disabling kill switch.")
+                disableKillSwitch()
+                return
+            }
+
+            vpnInterface = pfd
             isActive = true
-            DataUsagePreferences(this).isKillSwitchPersistedActive = true
-            Log.i(TAG, "EVATIS Data Guard VPN Kill-Switch activated successfully.")
+            prefs.isKillSwitchPersistedActive = true
+
+            packetDropJob?.cancel()
+            packetDropJob = serviceScope.launch {
+                val inputStream = FileInputStream(pfd.fileDescriptor)
+                val buffer = ByteArray(32768)
+                try {
+                    while (isActive && vpnInterface != null) {
+                        val bytesRead = inputStream.read(buffer)
+                        if (bytesRead <= 0) break
+                        // Discard packet into sink
+                    }
+                } catch (e: Exception) {
+                    Log.d(TAG, "Packet drop loop stopped: ${e.message}")
+                }
+            }
+
+            Log.i(TAG, "EVATIS Data Guard VPN Kill-Switch activated successfully with packet-drop loop.")
             broadcastStatus(active = true)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to activate VPN Kill-Switch", e)
@@ -55,6 +100,8 @@ class DataKillSwitchService : VpnService() {
 
     private fun disableKillSwitch() {
         try {
+            packetDropJob?.cancel()
+            packetDropJob = null
             vpnInterface?.close()
             vpnInterface = null
             isActive = false

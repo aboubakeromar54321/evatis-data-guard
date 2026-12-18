@@ -9,7 +9,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.anti_datadrain.data.DataMeteringEngine
 import com.example.anti_datadrain.data.DataUsagePreferences
 import com.example.anti_datadrain.data.DataUsageSummary
+import com.example.anti_datadrain.data.FirewallState
+import com.example.anti_datadrain.data.GuardMode
 import com.example.anti_datadrain.service.DataKillSwitchService
+import com.example.anti_datadrain.worker.BundleExpiryWorker
 import com.example.anti_datadrain.worker.DataMeteringWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -25,6 +28,7 @@ class DataUsageViewModel : ViewModel() {
             isThresholdBreached = false,
             warningThresholdPercent = 90,
             isBypassActive = false,
+            firewallState = FirewallState.LOCKED_NO_PACKAGE,
         ),
     )
         private set
@@ -80,9 +84,41 @@ class DataUsageViewModel : ViewModel() {
         refreshUsage(context)
     }
 
+    fun activateManualBundle(quotaBytes: Long, validityDurationMillis: Long, context: Context) {
+        val prefs = DataUsagePreferences(context)
+        DataMeteringEngine.activateBundle(context, quotaBytes, validityDurationMillis)
+        BundleExpiryWorker.scheduleExpiry(context, prefs.bundleExpiresAtMillis)
+        DataKillSwitchService.stopKillSwitch(context)
+        refreshUsage(context)
+    }
+
+    fun grantPinOverride(context: Context, durationMillis: Long = 5 * 60 * 1000L) {
+        val prefs = DataUsagePreferences(context)
+        prefs.firewallState = FirewallState.PIN_OVERRIDE
+        prefs.overrideExpiresAtMillis = System.currentTimeMillis() + durationMillis
+        prefs.isKillSwitchPersistedActive = false
+        DataKillSwitchService.stopKillSwitch(context)
+        usageSummary = usageSummary.copy(
+            firewallState = FirewallState.PIN_OVERRIDE,
+            overrideExpiresAtMillis = prefs.overrideExpiresAtMillis,
+            isKillSwitchActive = false,
+        )
+        refreshUsage(context)
+    }
+
+    fun lockNow(context: Context) {
+        DataMeteringEngine.lockNow(context)
+        refreshUsage(context)
+    }
+
     fun toggleAutoKillSwitch(enabled: Boolean, context: Context) {
         val prefs = DataUsagePreferences(context)
         prefs.autoKillSwitchEnabled = enabled
         autoKillSwitchEnabled = enabled
+    }
+
+    fun setGuardMode(mode: GuardMode, context: Context) {
+        DataMeteringEngine.setGuardMode(context, mode)
+        refreshUsage(context)
     }
 }

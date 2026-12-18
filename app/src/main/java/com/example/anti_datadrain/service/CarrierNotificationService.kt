@@ -12,8 +12,11 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.example.anti_datadrain.R
+import com.example.anti_datadrain.data.DataMeteringEngine
+import com.example.anti_datadrain.worker.BundleExpiryWorker
 
 sealed class NotificationClassification {
+    data class BundleActivated(val quotaBytes: Long, val validityDurationMillis: Long) : NotificationClassification()
     data class HardCutOff(val matchedKeyword: String) : NotificationClassification()
     data class ThresholdWarning(val matchedKeyword: String) : NotificationClassification()
     object Ignored : NotificationClassification()
@@ -46,18 +49,24 @@ class CarrierNotificationService : NotificationListenerService() {
         )
 
         when (classification) {
+            is NotificationClassification.BundleActivated -> {
+                Log.i(TAG, "BUNDLE ACTIVATED detected from [$title / $packageName]: quota=${classification.quotaBytes} bytes, duration=${classification.validityDurationMillis}ms")
+                DataMeteringEngine.activateBundle(applicationContext, classification.quotaBytes, classification.validityDurationMillis)
+                BundleExpiryWorker.scheduleExpiry(applicationContext, System.currentTimeMillis() + classification.validityDurationMillis)
+                DataKillSwitchService.stopKillSwitch(applicationContext)
+            }
             is NotificationClassification.HardCutOff -> {
                 Log.w(TAG, "HARD DEPLETION CUT-OFF detected from [$title / $packageName] matching '${classification.matchedKeyword}': \"$body\"")
                 broadcastWarning(packageName, body, classification.matchedKeyword, isHardCutOff = true)
+                DataMeteringEngine.revokeBundleToLocked(applicationContext)
                 DataKillSwitchService.startKillSwitch(applicationContext)
             }
             is NotificationClassification.ThresholdWarning -> {
                 Log.i(TAG, "THRESHOLD WARNING detected from [$title / $packageName] matching '${classification.matchedKeyword}': \"$body\"")
-                broadcastWarning(packageName, body, classification.matchedKeyword, isHardCutOff = false)
                 postThresholdWarningNotification(applicationContext, body)
             }
             is NotificationClassification.Ignored -> {
-                // Ignore personal messages, activations, or irrelevant notifications
+                // Ignore personal messages or irrelevant notifications
             }
         }
     }
@@ -105,6 +114,12 @@ class CarrierNotificationService : NotificationListenerService() {
                 defaultSmsPackage = context.packageName,
             )
             when (classification) {
+                is NotificationClassification.BundleActivated -> {
+                    Log.i(TAG, "Simulated Bundle Activated: quota=${classification.quotaBytes} bytes")
+                    DataMeteringEngine.activateBundle(context, classification.quotaBytes, classification.validityDurationMillis)
+                    BundleExpiryWorker.scheduleExpiry(context, System.currentTimeMillis() + classification.validityDurationMillis)
+                    DataKillSwitchService.stopKillSwitch(context)
+                }
                 is NotificationClassification.ThresholdWarning -> {
                     Log.i(TAG, "Simulated Threshold Warning: ${classification.matchedKeyword}")
                     postThresholdWarningNotification(context, body)
@@ -112,6 +127,7 @@ class CarrierNotificationService : NotificationListenerService() {
                 is NotificationClassification.HardCutOff -> {
                     Log.w(TAG, "Simulated Hard Cut-Off: ${classification.matchedKeyword}")
                     postThresholdWarningNotification(context, body)
+                    DataMeteringEngine.revokeBundleToLocked(context)
                     DataKillSwitchService.startKillSwitch(context)
                 }
                 is NotificationClassification.Ignored -> {
@@ -163,18 +179,16 @@ class CarrierNotificationService : NotificationListenerService() {
             "124",
         )
 
-        private val ACTIVATION_EXCLUSION_KEYWORDS = listOf(
+        private val ACTIVATION_KEYWORDS = listOf(
             "activé",
             "active",
-            "souscrit",
-            "souscription",
-            "bienvenue",
-            "rechargé",
-            "recharge",
             "activated",
-            "subscribed",
+            "souscrit",
+            "validé",
             "succès",
             "success",
+            "rechargé",
+            "recharge",
         )
 
         private val HARD_CUTOFF_KEYWORDS = listOf(
@@ -192,6 +206,9 @@ class CarrierNotificationService : NotificationListenerService() {
             "fin du forfait",
             "plus de credit",
             "plus de crédit",
+            "expiré",
+            "expire",
+            "solde internet 0",
         )
 
         private val THRESHOLD_WARNING_KEYWORDS = listOf(
@@ -207,6 +224,33 @@ class CarrierNotificationService : NotificationListenerService() {
             "75 %",
             "90 %",
         )
+
+        fun parseQuotaBytes(text: String): Long? {
+            val regex = Regex("(\\d+(?:\\.\\d+)?)\\s*(mb|mo|gb|go)", RegexOption.IGNORE_CASE)
+            val match = regex.find(text) ?: return null
+            val value = match.groupValues[1].toFloatOrNull() ?: return null
+            val unit = match.groupValues[2].lowercase()
+            return when (unit) {
+                "mb", "mo" -> (value * 1024 * 1024).toLong()
+                "gb", "go" -> (value * 1024 * 1024 * 1024).toLong()
+                else -> null
+            }
+        }
+
+        fun parseValidityDuration(text: String): Long {
+            val lower = text.lowercase()
+            val hoursRegex = Regex("(\\d+)\\s*(?:h|heure|hours)")
+            val daysRegex = Regex("(\\d+)\\s*(?:day|days|jour|jours)")
+
+            hoursRegex.find(lower)?.groupValues?.get(1)?.toLongOrNull()?.let { hours ->
+                return hours * 60 * 60 * 1000L
+            }
+            daysRegex.find(lower)?.groupValues?.get(1)?.toLongOrNull()?.let { days ->
+                return days * 24 * 60 * 60 * 1000L
+            }
+            // Default to 24 hours if quota exists but no explicit duration
+            return 24 * 60 * 60 * 1000L
+        }
 
         /**
          * Pure, unit-testable classification function for incoming carrier SMS messages.
@@ -232,25 +276,25 @@ class CarrierNotificationService : NotificationListenerService() {
                 return NotificationClassification.Ignored
             }
 
-            // 2. Activation / Confirmation Exclusion
-            val hasExclusion = ACTIVATION_EXCLUSION_KEYWORDS.any {
-                lowerBody.contains(it) || lowerSender.contains(it)
-            }
-            if (hasExclusion) {
-                return NotificationClassification.Ignored
-            }
-
-            // 3. Two-Tier Classification
-            // Tier 2: Hard Depletion Cut-Off
+            // Priority 2: Two-Tier Classification (Warning & Hard Cut-Off take precedence over activation)
             val hardKeyword = HARD_CUTOFF_KEYWORDS.firstOrNull { lowerBody.contains(it) }
             if (hardKeyword != null) {
                 return NotificationClassification.HardCutOff(hardKeyword)
             }
 
-            // Tier 1: Threshold Warning
             val warningKeyword = THRESHOLD_WARNING_KEYWORDS.firstOrNull { lowerBody.contains(it) }
             if (warningKeyword != null) {
                 return NotificationClassification.ThresholdWarning(warningKeyword)
+            }
+
+            // Priority 3: Check Bundle Activation
+            val isActivation = ACTIVATION_KEYWORDS.any { lowerBody.contains(it) }
+            if (isActivation) {
+                val quotaBytes = parseQuotaBytes(lowerBody)
+                if (quotaBytes != null && quotaBytes > 0L) {
+                    val durationMillis = parseValidityDuration(lowerBody)
+                    return NotificationClassification.BundleActivated(quotaBytes, durationMillis)
+                }
             }
 
             return NotificationClassification.Ignored

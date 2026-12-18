@@ -51,6 +51,52 @@ class DataUsagePreferences(appContext: Context) {
     val isBypassActive: Boolean
         get() = System.currentTimeMillis() < bypassUntilTimestamp
 
+    var firewallState: FirewallState
+        get() {
+            val name = prefs.getString(KEY_FIREWALL_STATE, FirewallState.LOCKED_NO_PACKAGE.name)
+            return try {
+                FirewallState.valueOf(name ?: FirewallState.LOCKED_NO_PACKAGE.name)
+            } catch (_: Throwable) {
+                FirewallState.LOCKED_NO_PACKAGE
+            }
+        }
+        set(value) = prefs.edit().putString(KEY_FIREWALL_STATE, value.name).apply()
+
+    var bundleLimitBytes: Long
+        get() = prefs.getLong(KEY_BUNDLE_LIMIT_BYTES, 0L)
+        set(value) = prefs.edit().putLong(KEY_BUNDLE_LIMIT_BYTES, value).apply()
+
+    var bundleExpiresAtMillis: Long
+        get() = prefs.getLong(KEY_BUNDLE_EXPIRES_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_BUNDLE_EXPIRES_AT, value).apply()
+
+    var overrideExpiresAtMillis: Long
+        get() = prefs.getLong(KEY_OVERRIDE_EXPIRES_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_OVERRIDE_EXPIRES_AT, value).apply()
+
+    var warning75Sent: Boolean
+        get() = prefs.getBoolean(KEY_WARNING_75_SENT, false)
+        set(value) = prefs.edit().putBoolean(KEY_WARNING_75_SENT, value).apply()
+
+    var overridePinHash: String?
+        get() = prefs.getString(KEY_OVERRIDE_PIN_HASH, null)
+        set(value) = prefs.edit().putString(KEY_OVERRIDE_PIN_HASH, value).apply()
+
+    var guardMode: GuardMode
+        get() {
+            val name = prefs.getString(KEY_GUARD_MODE, GuardMode.DEFAULT_DENY.name)
+            return try {
+                GuardMode.valueOf(name ?: GuardMode.DEFAULT_DENY.name)
+            } catch (_: Throwable) {
+                GuardMode.DEFAULT_DENY
+            }
+        }
+        set(value) = prefs.edit().putString(KEY_GUARD_MODE, value.name).apply()
+
+    var isVpnPermissionRevoked: Boolean
+        get() = prefs.getBoolean(KEY_VPN_PERMISSION_REVOKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_VPN_PERMISSION_REVOKED, value).apply()
+
     fun resetCycleStartTime() {
         cycleStartTimeMs = System.currentTimeMillis()
     }
@@ -80,6 +126,14 @@ class DataUsagePreferences(appContext: Context) {
         private const val KEY_KILL_SWITCH_PERSISTED = "kill_switch_persisted"
         private const val KEY_BASELINE_MOBILE_BYTES = "baseline_mobile_bytes"
         private const val KEY_BYPASS_UNTIL_TIMESTAMP = "bypass_until_timestamp"
+        private const val KEY_FIREWALL_STATE = "firewall_state"
+        private const val KEY_BUNDLE_LIMIT_BYTES = "bundle_limit_bytes"
+        private const val KEY_BUNDLE_EXPIRES_AT = "bundle_expires_at"
+        private const val KEY_OVERRIDE_EXPIRES_AT = "override_expires_at"
+        private const val KEY_WARNING_75_SENT = "warning_75_sent"
+        private const val KEY_OVERRIDE_PIN_HASH = "override_pin_hash"
+        private const val KEY_GUARD_MODE = "guard_mode"
+        private const val KEY_VPN_PERMISSION_REVOKED = "vpn_permission_revoked"
 
         const val DEFAULT_PACKAGE_SIZE_MB = 1000.0f // Default 1GB
         const val DEFAULT_WARNING_THRESHOLD_PERCENT = 90 // Default 90% threshold
